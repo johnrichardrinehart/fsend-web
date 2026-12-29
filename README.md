@@ -60,24 +60,23 @@ signing certificate SHA-256 fingerprints.
 
 `assetLinksJson` defaults to `null` so the default package omits site-specific
 Android package names and signing fingerprints. To embed
-`/.well-known/assetlinks.json` and its pre-compressed variants into the static
-output, override `assetLinksJson`:
+`/.well-known/assetlinks.json` and its pre-compressed variants into a consumer
+flake or NixOS module, override `assetLinksJson`:
 
 ```nix
-fsend-web.packages.${system}.fsend-web.override {
+fsendWebPkg = inputs.fsend-web.packages.${system}.fsend-web.override {
   assetLinksJson = builtins.toJSON [
     {
       relation = [ "delegate_permission/common.handle_all_urls" ];
       target = {
         namespace = "android_app";
-        package_name = "dev.johnrinehart.fsend";
-        sha256_cert_fingerprints = [
-          "00:11:22:..."
-        ];
+        package_name = cfg.androidPackageName; # "com.example.fsend"
+        # [ "00:11:22:..." ]
+        sha256_cert_fingerprints = cfg.androidCertFingerprints;
       };
     }
   ];
-}
+};
 ```
 
 The production deployment at `https://fsend.johnrinehart.dev` uses this override
@@ -89,7 +88,24 @@ to authorize
 
 Serve the static `fsend-web` output at `/` and proxy `/v1/*`, `/health`,
 `/healthz`, and `/readyz` to `fsend server` on the same origin. Browser clients
-require a WebSocket-capable reverse proxy on `/v1/sessions/*/ws`.
+require a WebSocket-capable reverse proxy on `/v1/sessions/*/ws`:
+
+```nix
+services.caddy.virtualHosts."fsend.example.com".extraConfig = ''
+  @fsend_api path /v1/* /health /healthz /readyz
+  handle @fsend_api {
+    reverse_proxy http://127.0.0.1:8446
+  }
+
+  handle {
+    root * ${fsendWebPkg}
+    try_files {path} /index.html
+    file_server {
+      precompressed zstd br gzip
+    }
+  }
+'';
+```
 
 ## Verification
 
