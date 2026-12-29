@@ -43,14 +43,47 @@ Build the companion `fsend` CLI and relay server binary:
 nix build github:johnrichardrinehart/fsend-web#fsend
 ```
 
-To embed an Android App Links `/.well-known/assetlinks.json` document into the
-static output, override `assetLinksJson`:
+### Android App Links (`assetLinksJson`)
+
+`fsend-web` encodes share QR codes as `https://<host>/#code=<share-code>` URLs
+instead of a custom `fsend://` URI. If a receiver does not have the Android
+app, scanning opens the browser client to that share code. If a receiver has
+[`fsend-android`](https://github.com/johnrichardrinehart/fsend-android), Android
+opens the native app directly from the Camera app.
+
+On Android 12 and newer, an app cannot claim `https://` links automatically
+without domain permission. The HTTPS origin must serve a Digital Asset Links
+file at `/.well-known/assetlinks.json` with
+`delegate_permission/common.handle_all_urls`. During app installation, Android
+fetches `/.well-known/assetlinks.json` and checks the `package_name` and APK
+signing certificate SHA-256 fingerprints.
+
+`assetLinksJson` defaults to `null` so the default package omits site-specific
+Android package names and signing fingerprints. To embed
+`/.well-known/assetlinks.json` and its pre-compressed variants into the static
+output, override `assetLinksJson`:
 
 ```nix
 fsend-web.packages.${system}.fsend-web.override {
-  assetLinksJson = builtins.toJSON [ ... ];
+  assetLinksJson = builtins.toJSON [
+    {
+      relation = [ "delegate_permission/common.handle_all_urls" ];
+      target = {
+        namespace = "android_app";
+        package_name = "dev.johnrinehart.fsend";
+        sha256_cert_fingerprints = [
+          "00:11:22:..."
+        ];
+      };
+    }
+  ];
 }
 ```
+
+The production deployment at `https://fsend.johnrinehart.dev` uses this override
+to authorize
+[`fsend-android`](https://github.com/johnrichardrinehart/fsend-android)
+(`dev.johnrinehart.fsend`).
 
 ## Reverse Proxy Configuration
 
